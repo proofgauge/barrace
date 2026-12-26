@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from barrace._encoder import frame_pipe
 from barrace._output import gif_delays, staged_output
 
 from .data import RaceDataset
@@ -176,20 +177,11 @@ def export_mp4(
             "+faststart",
             str(out),
         ]
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        assert proc.stdin is not None
-        try:
+        with frame_pipe(
+            cmd, (rcfg.width, rcfg.height), "RGB", len(frames)
+        ) as send:
             for frame in frames:
-                img = render_frame(dataset, frame, rcfg).convert("RGB")
-                proc.stdin.write(img.tobytes())
-            proc.stdin.close()
-            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-            ret = proc.wait()
-            if ret != 0:
-                raise RuntimeError(f"FFmpeg MP4 export failed (exit {ret}): {stderr[-500:]}")
-        finally:
-            if proc.stdin and not proc.stdin.closed:
-                proc.stdin.close()
+                send(render_frame(dataset, frame, rcfg))
         return final
 
 
@@ -253,21 +245,11 @@ def export_webm(
             "0",
             str(out),
         ]
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        assert proc.stdin is not None
-        try:
+        with frame_pipe(
+            cmd, (rcfg.width, rcfg.height), "RGBA" if rcfg.transparent else "RGB", len(frames)
+        ) as send:
             for frame in frames:
-                img = render_frame(dataset, frame, rcfg)
-                img = img.convert("RGBA") if rcfg.transparent else img.convert("RGB")
-                proc.stdin.write(img.tobytes())
-            proc.stdin.close()
-            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-            ret = proc.wait()
-            if ret != 0:
-                raise RuntimeError(f"FFmpeg WebM export failed (exit {ret}): {stderr[-500:]}")
-        finally:
-            if proc.stdin and not proc.stdin.closed:
-                proc.stdin.close()
+                send(render_frame(dataset, frame, rcfg))
         return final
 
 
