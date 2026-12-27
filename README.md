@@ -86,6 +86,58 @@ year,United States,China,Japan
 
 **JSON**: Supports either an array of `{period, name, value, category}` objects or a structured object with `title`, `subtitle`, `source`, `periods`, `series`, and `milestones`. Run `barrace samples --dump world-gdp` to see the full schema.
 
+### Time and totals
+
+Use a single period format in each race. The importer orders the observations
+by time and keeps each row of values with its label. The same rules apply
+to CSV, JSON records and structured JSON.
+
+| Example periods | Spacing and display between observations |
+| --- | --- |
+| `2000`, `2010` or `1500 CE`, `1550 CE` | Numeric distance, with intervening integer years |
+| `2024 Q4`, `2025 Q2` | Equal quarters, including `2025 Q1` |
+| `2024-11`, `2025-01` | Equal months, including `2024-12` |
+| `2024-02-28`, `2024-03-01` | Calendar days, including leap day |
+| `2024-12-31T23:59:50Z`, `2025-01-01T00:00:10Z` | Elapsed seconds. Use ISO times with minutes or whole seconds. Supply a UTC offset on every timestamp or on none. Intermediate offset-aware labels use UTC. |
+| `Pilot`, `Launch`, `Review` | Text labels use first appearance and equal spacing |
+
+The original label appears at each observation. Intermediate calendar labels
+are rounded to the closest unit. Do not mix text and calendar periods or
+repeat a time in a wide table, even with different spellings. A JSON
+milestone uses a `period` from the same timeline. Give it an optional
+`period_label` to change the caption. Text milestones must match an existing
+label.
+
+In long CSV or JSON records, repeated rows for one period and name **add
+together**. Consolidate revisions before import. In this example, Delta
+starts at 10 and reaches 20. Echo is absent in Q2, so its contribution
+there is zero.
+
+```csv
+period,name,value,category
+2024 Q2,Delta,20,North
+2024 Q1,Delta,3,North
+2024 Q1,Delta,7,North
+2024 Q1,Echo,"1,000",South
+```
+
+Use unique column names and series names. A name must stay in the same
+category. A blank value in an existing record is an error. Enter `0` for an
+observed zero. Values must be finite and non-negative. Quote CSV values
+containing thousands separators. Use a decimal point. A leading `$` or
+trailing `%` is decoration, so `1.25%` imports as `1.25`. The data uses
+double-precision numbers. Use `value_decimals` for display rounding.
+The CSV and JSON serializers retain the underlying values.
+
+The PNG `--progress` fraction and Studio preview select the nearest frame
+on the active timeline. A final hold only affects the movie. If you import
+a file with `load_dataset` or `barrace render -i`, the exporters reject that
+file and its hard links as destinations. For data parsed from text, choose
+a separate output path yourself.
+
+Run `python -m pytest -q tests/test_time_and_records.py` for synthetic
+timeline, totals and file preservation checks.
+
 ## License
 
 MIT License — Copyright (c) 2026 proofgauge.

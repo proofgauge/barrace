@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from barrace._encoder import frame_pipe
@@ -13,6 +14,16 @@ from barrace._output import gif_delays, staged_output
 from .data import RaceDataset
 from .physics import FrameState, SimulationConfig, simulate
 from .renderer import RenderConfig, render_frame
+
+
+def _destination(dataset: RaceDataset, output_path: str | Path) -> Path:
+    final = Path(output_path)
+    source = getattr(dataset, "_input_path", None)
+    if source is not None and (
+        final.resolve() == source or (final.exists() and source.exists() and final.samefile(source))
+    ):
+        raise ValueError("Output must be a different file from the input dataset.")
+    return final
 
 
 def _require_ffmpeg() -> str:
@@ -31,9 +42,12 @@ def export_png(
     progress: float = 1.0,
 ) -> Path:
     """Render a single frame at the given progress (0.0..1.0) to PNG."""
-    final = Path(output_path)
+    final = _destination(dataset, output_path)
+    if not 0 <= progress <= 1:
+        raise ValueError("PNG progress must be between 0 and 1.")
     with staged_output(final) as out:
-        frames = simulate(dataset, sim_config)
+        # Scrub the data timeline. A movie's final hold must not shift the selection.
+        frames = simulate(dataset, replace(sim_config or SimulationConfig(), hold_end=0))
         idx = min(len(frames) - 1, max(0, int(round(progress * (len(frames) - 1)))))
         img = render_frame(dataset, frames[idx], render_config)
         img.save(out, format="PNG", optimize=True)
@@ -59,7 +73,7 @@ def export_gif(
     render_config: RenderConfig | None = None,
 ) -> Path:
     """Export an animated GIF using FFmpeg 2-pass palettegen/paletteuse (or Pillow fallback)."""
-    final = Path(output_path)
+    final = _destination(dataset, output_path)
     with staged_output(final) as out:
         scfg = sim_config or SimulationConfig(fps=15, duration=8.0, hold_end=1.2)
         rcfg = render_config or RenderConfig(width=960, height=540)
@@ -126,8 +140,8 @@ def export_mp4(
     crf: int = 18,
 ) -> Path:
     """Export an H.264 MP4 video via FFmpeg piped raw RGB frames."""
+    final = _destination(dataset, output_path)
     ffmpeg = _require_ffmpeg()
-    final = Path(output_path)
     with staged_output(final) as out:
         scfg = sim_config or SimulationConfig(fps=30, duration=12.0, hold_end=1.5)
         rcfg = render_config or RenderConfig(width=1920, height=1080, transparent=False)
@@ -194,8 +208,8 @@ def export_webm(
     crf: int = 24,
 ) -> Path:
     """Export a transparent-alpha VP9 WebM video via FFmpeg."""
+    final = _destination(dataset, output_path)
     ffmpeg = _require_ffmpeg()
-    final = Path(output_path)
     with staged_output(final) as out:
         scfg = sim_config or SimulationConfig(fps=30, duration=12.0, hold_end=1.5)
         base_rcfg = render_config or RenderConfig(width=1920, height=1080, transparent=True)

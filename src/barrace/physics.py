@@ -224,15 +224,18 @@ def _resolve_active_milestone(
 ) -> ActiveMilestone | None:
     if not milestones or period_span <= 0:
         return None
-    half_win = max(period_span * window_ratio, 0.4)
+    # Keep the window relative to the timeline, even over a fraction of a year.
+    half_win = period_span * window_ratio
+    if half_win <= 0:
+        return None
     best: ActiveMilestone | None = None
     for m in milestones:
         # Show slightly before milestone and hold slightly after
         start = m.period - half_win * 0.25
         end = m.period + half_win * 1.15
         if start <= period <= end:
-            fade_in = max(half_win * 0.22, 1e-6)
-            fade_out = max(half_win * 0.28, 1e-6)
+            fade_in = half_win * 0.22
+            fade_out = half_win * 0.28
             if period < start + fade_in:
                 u = (period - start) / fade_in
                 alpha = u * u * (3.0 - 2.0 * u)
@@ -253,6 +256,14 @@ def _resolve_active_milestone(
 def simulate(dataset: RaceDataset, config: SimulationConfig | None = None) -> list[FrameState]:
     """Run the full physics simulation across all frames of the race."""
     cfg = config or SimulationConfig()
+    if not math.isfinite(cfg.fps) or cfg.fps <= 0:
+        raise ValueError("FPS must be positive and finite.")
+    if not math.isfinite(cfg.duration) or cfg.duration <= 0:
+        raise ValueError("Duration must be positive and finite.")
+    if not math.isfinite(cfg.hold_end) or cfg.hold_end < 0:
+        raise ValueError("Final hold must be non-negative and finite.")
+    if cfg.top_n < 1:
+        raise ValueError("At least one bar must be visible.")
     active_frames = max(2, int(round(cfg.duration * cfg.fps)))
     hold_frames = max(0, int(round(cfg.hold_end * cfg.fps)))
     total_frames = active_frames + hold_frames
@@ -260,7 +271,7 @@ def simulate(dataset: RaceDataset, config: SimulationConfig | None = None) -> li
     periods_arr = np.asarray(dataset.periods, dtype=np.float64)
     p_start = float(periods_arr[0])
     p_end = float(periods_arr[-1])
-    p_span = max(p_end - p_start, 1e-6)
+    p_span = p_end - p_start
 
     # Timeline periods for every frame (clamped at p_end during hold_end)
     active_q = np.linspace(p_start, p_end, active_frames)
@@ -283,8 +294,8 @@ def simulate(dataset: RaceDataset, config: SimulationConfig | None = None) -> li
     init_top_val = float(np.max(interp_vals[0])) if n_ent > 0 else 1.0
     axis_max = max(init_top_val * cfg.axis_headroom, 1e-3)
 
-    dt = 1.0 / max(cfg.fps, 1)
-    substeps = 4
+    dt = 1.0 / cfg.fps
+    substeps = max(4, math.ceil(dt * 30))
     sub_dt = dt / substeps
 
     frames: list[FrameState] = []
@@ -301,7 +312,7 @@ def simulate(dataset: RaceDataset, config: SimulationConfig | None = None) -> li
             else:
                 target_pos[ent_idx] = float(top_n) + 0.65
 
-        # Spring-damped rank-swap integration (sub-stepped for unconditional stability)
+        # Spring-damped rank-swap integration (limit step size at low frame rates)
         if f_idx > 0:
             for _ in range(substeps):
                 acc = cfg.spring_stiffness * (target_pos - rank_pos) - cfg.spring_damping * rank_vel
@@ -357,7 +368,7 @@ def simulate(dataset: RaceDataset, config: SimulationConfig | None = None) -> li
             FrameState(
                 frame_index=f_idx,
                 total_frames=total_frames,
-                progress=f_idx / max(total_frames - 1, 1),
+                progress=min(1.0, f_idx / (active_frames - 1)),
                 period=cur_period,
                 period_label=dataset.format_period(cur_period),
                 axis_max=axis_max,
