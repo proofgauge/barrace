@@ -175,10 +175,79 @@ _STUDIO_HTML = """<!DOCTYPE html>
   }
   .status.error { color: #f87171; }
   .export-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+
+  /* Keep both work areas reachable when a second column no longer fits. */
+  .studio-nav { display: none; }
+  #studio-editor, #studio-preview { min-width: 0; }
+  #status { max-width: 100%; overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 800px) {
+    html { scroll-padding-top: 52px; }
+    body { display: block; height: auto; overflow: visible; }
+    .studio-nav {
+      display: flex;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .studio-nav a {
+      flex: 1;
+      color: var(--accent);
+      text-align: center;
+      padding: 13px 4px;
+      font-size: 15px;
+      font-weight: 600;
+      text-underline-offset: 3px;
+    }
+    .studio-nav a:focus-visible { outline-offset: -3px; }
+    aside { border-right: 0; padding: 14px; overflow: visible; }
+    .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .row > *, select, input, textarea { min-width: 0; max-width: 100%; }
+    button, select, input:not([type="checkbox"]) { min-height: 44px; }
+    select, textarea, input[type="text"], input[type="number"] { font-size: 16px; }
+    button { white-space: normal; overflow-wrap: anywhere; }
+    main { padding: 14px; overflow: visible; }
+    .preview-wrap { flex: none; width: 100%; aspect-ratio: 16 / 9; }
+    .preview-wrap img { width: 100%; height: 100%; }
+    .scrubber { gap: 8px; padding: 8px; }
+    .scrubber input[type="range"] { min-width: 0; margin: 0; }
+    .mono { min-width: 4ch; }
+    .export-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 420px) {
+    .row { grid-template-columns: minmax(0, 1fr); }
+  }
+
+:root { color-scheme: dark; }
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 51%),
+                    linear-gradient(135deg, currentColor 50%, transparent 51%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  select { appearance: auto; background-image: none; padding-right: 0; }
+}
 </style>
 </head>
 <body>
-  <aside>
+  <nav class="studio-nav" aria-label="Studio sections">
+    <a href="#studio-editor">Settings</a>
+    <a href="#studio-preview">Preview</a>
+  </nav>
+  <aside id="studio-editor" tabindex="-1" aria-label="Settings">
     <h1>barrace studio <span class="badge">v1.0</span></h1>
 
     <div>
@@ -241,16 +310,16 @@ _STUDIO_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <div id="status" class="status">Ready.</div>
+    <div id="status" role="status" class="status">Ready.</div>
   </aside>
 
-  <main>
+  <main id="studio-preview" tabindex="-1" aria-label="Preview">
     <div class="preview-wrap">
       <img id="previewImg" alt="Live bar-chart race preview">
     </div>
     <div class="scrubber">
       <button class="secondary" id="playBtn">Play</button>
-      <input id="progressSlider" type="range" min="0" max="100" value="78">
+      <input id="progressSlider" aria-label="Playback position" type="range" min="0" max="100" value="78">
       <span id="progressLabel" class="mono">78%</span>
     </div>
   </main>
@@ -422,7 +491,7 @@ def _configs_from_payload(payload: dict[str, Any], *, preview: bool = False) -> 
     theme = str(payload.get("theme", "ft-salmon"))
     transparent = bool(payload.get("transparent", False))
 
-    sim_cfg = SimulationConfig(fps=min(fps, 15) if preview else fps, duration=duration, hold_end=1.0, top_n=top_n)
+    sim_cfg = SimulationConfig(fps=fps, duration=duration, hold_end=0.0 if preview else 1.0, top_n=top_n)
     render_cfg = RenderConfig(
         width=w,
         height=h,
