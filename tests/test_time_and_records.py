@@ -213,6 +213,10 @@ def test_export_refuses_input_and_hard_links_before_render(tmp_path, monkeypatch
     monkeypatch.setattr(writer, "simulate", lambda *_: pytest.fail("Simulation"))
     with pytest.raises(ValueError, match="input dataset"):
         writer.export_auto(ds, alias)
+    hidden = alias.parent / "new" / ".." / alias.name
+    with pytest.raises(ValueError, match="input"):
+        writer.export_auto(ds, hidden)
+    assert not (alias.parent / "new").exists()
     with pytest.raises(ValueError, match="input dataset"):
         writer.export_png(ds, source)
     assert alias.samefile(source)

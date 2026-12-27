@@ -19,10 +19,12 @@ from .renderer import RenderConfig, render_frame
 def _destination(dataset: RaceDataset, output_path: str | Path) -> Path:
     final = Path(output_path)
     source = getattr(dataset, "_input_path", None)
-    if source is not None and (
-        final.resolve() == source or (final.exists() and source.exists() and final.samefile(source))
-    ):
-        raise ValueError("Output must be a different file from the input dataset.")
+    if source is not None:
+        # A missing directory before ".." can hide an existing hard link
+        # until the staging directory is created.
+        target = final.resolve()
+        if target == source or (target.is_file() and source.is_file() and target.samefile(source)):
+            raise ValueError("Output must be a different file from the input dataset.")
     return final
 
 
