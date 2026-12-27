@@ -491,7 +491,7 @@ def _configs_from_payload(payload: dict[str, Any], *, preview: bool = False) -> 
     theme = str(payload.get("theme", "ft-salmon"))
     transparent = bool(payload.get("transparent", False))
 
-    sim_cfg = SimulationConfig(fps=min(fps, 15) if preview else fps, duration=duration, hold_end=0.0 if preview else 1.0, top_n=top_n)
+    sim_cfg = SimulationConfig(fps=fps, duration=duration, hold_end=0.0 if preview else 1.0, top_n=top_n)
     render_cfg = RenderConfig(
         width=w,
         height=h,

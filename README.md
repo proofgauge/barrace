@@ -52,6 +52,27 @@ barrace themes
 barrace studio --port 8765
 ```
 
+### Inspect a rank change
+
+At 62% of the GDP example, China and Italy trade places. Export the crossing
+with the same active timeline as the video.
+
+```bash
+barrace render --sample world-gdp --resolution 1280x720 --fps 30 --duration 12 --progress 0.62 -o crossing.png
+python -m pytest -q tests/test_readable_swaps.py
+```
+
+A bar, its rank, its name and its value move together. When rows would
+overlap, the renderer moves them apart and leaves room for both labels.
+At the instant the rows cross they exchange order. The simulation keeps its
+original spring coordinates, interpolated values and totals. When an entry
+and an exit compete for the last slot, the higher current rank wins.
+
+Studio uses the selected frame rate for both previews and exports. The
+preview can use fewer pixels. The final hold adds time to the video only.
+For a small frame, reduce `--top-n` until the type is readable. The built-in
+datasets are examples. Verify the data and sources before publication.
+
 ## Python API
 
 ```python

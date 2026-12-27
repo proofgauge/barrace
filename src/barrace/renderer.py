@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from .data import RaceDataset
 from .fonts import load_font
-from .physics import FrameState, SimulationConfig, simulate
+from .physics import BarState, FrameState, SimulationConfig, simulate
 from .themes import Theme, get_theme
 
 RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
@@ -134,6 +134,46 @@ def _draw_rounded_right_bar(
             radius=max(1, r // 2),
             fill=(*edge_rgb, int(a * 0.65)),
         )
+
+
+def _row_positions(bars: list[BarState], slots: int) -> dict[int, float]:
+    """Fit the moving rows in the plot without drawing one through another.
+
+    Positions are in slots. A bar uses 0.66 slots. Keep both its labels and
+    its rectangle together, with a small gutter when two springs cross.
+    """
+    # Rank before clipping to keep the incoming leader when both springs
+    # pass the bottom edge together (notably for a one-row chart).
+    visible = sorted(bars, key=lambda bar: (bar.rank, bar.entity_index))[:slots]
+    visible.sort(key=lambda bar: (bar.rank_pos, bar.rank, bar.entity_index))
+
+    # Subtract the required spacing and project onto nondecreasing positions
+    # by pooling adjacent violations. This moves a group of colliding rows as
+    # little as possible without nudging any well-separated neighbors.
+    gap = 0.72
+    groups: list[tuple[float, int]] = []
+    for index, bar in enumerate(visible):
+        total = bar.rank_pos - index * gap
+        count = 1
+        while groups and groups[-1][0] * count > total * groups[-1][1]:
+            previous, size = groups.pop()
+            total += previous
+            count += size
+        groups.append((total, count))
+
+    limit = slots - 1 - (len(visible) - 1) * gap
+    positions: dict[int, float] = {}
+    for total, count in groups:
+        start = max(0.0, min(limit, total / count))
+        for _ in range(count):
+            index = len(positions)
+            bar = visible[index]
+            fitted = start + index * gap
+            # Preserve the original drawing coordinates on untouched rows.
+            if abs(fitted - bar.rank_pos) < 1e-12:
+                fitted = bar.rank_pos
+            positions[bar.entity_index] = max(0.0, min(slots - 1.0, fitted))
+    return positions
 
 
 def render_frame(
@@ -394,12 +434,13 @@ def render_frame(
     bar_overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ov_draw = ImageDraw.Draw(bar_overlay, "RGBA")
 
+    positions = _row_positions(frame.bars, n_slots)
     for bar in frame.bars:
-        y_center = plot_top + (bar.rank_pos + 0.5) * slot_pitch
+        if bar.entity_index not in positions:
+            continue
+        y_center = plot_top + (positions[bar.entity_index] + 0.5) * slot_pitch
         y0 = y_center - bar_h / 2.0
         y1 = y_center + bar_h / 2.0
-        if y0 > plot_bottom or y1 < plot_top:
-            continue
 
         bar_frac = max(0.0, min(1.0, bar.value / max(frame.axis_max, 1e-9)))
         x1 = plot_left + max(4.0, bar_frac * plot_width)
